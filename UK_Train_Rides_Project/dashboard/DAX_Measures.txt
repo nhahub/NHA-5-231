@@ -1,0 +1,146 @@
+// =====================================================================
+//  UK Train Rides - DAX (copy-paste ready)
+//  Tables: Railway (railway_clean.csv) | Forecast (forecast_may_2024.csv) | Date (below)
+//  Put all measures in a "_Measures" table (Home > Enter Data > rename it _Measures)
+// =====================================================================
+
+
+// ---------------------------------------------------------------------
+// 1) DATE TABLE   (Modeling > New Table)
+// ---------------------------------------------------------------------
+Date =
+ADDCOLUMNS (
+    CALENDAR ( DATE ( 2024, 1, 1 ), DATE ( 2024, 5, 31 ) ),
+    "Year", YEAR ( [Date] ),
+    "Month No", MONTH ( [Date] ),
+    "Month", FORMAT ( [Date], "mmm" ),
+    "Weekday", FORMAT ( [Date], "ddd" ),
+    "Weekday No", WEEKDAY ( [Date], 2 ),
+    "Period", IF ( [Date] > DATE ( 2024, 4, 30 ), "Forecast", "Actual" )
+)
+// After creating it: Sort "Month" by "Month No", "Weekday" by "Weekday No",
+// and Table tools > Mark as date table > Date.
+
+
+// ---------------------------------------------------------------------
+// 2) CORE KPIs
+// ---------------------------------------------------------------------
+Total Revenue = SUM ( Railway[Price] )
+
+Total Tickets = COUNTROWS ( Railway )
+
+Avg Ticket Price = DIVIDE ( [Total Revenue], [Total Tickets] )
+
+Avg Daily Revenue = AVERAGEX ( VALUES ( 'Date'[Date] ), [Total Revenue] )
+
+Avg Daily Tickets = AVERAGEX ( VALUES ( 'Date'[Date] ), [Total Tickets] )
+
+Revenue Share % =
+DIVIDE ( [Total Revenue], CALCULATE ( [Total Revenue], ALLSELECTED ( Railway ) ) )
+
+Ticket Share % =
+DIVIDE ( [Total Tickets], CALCULATE ( [Total Tickets], ALLSELECTED ( Railway ) ) )
+
+First Class Share % =
+DIVIDE (
+    CALCULATE ( [Total Tickets], Railway[Ticket Class] = "First Class" ),
+    [Total Tickets]
+)
+
+
+// ---------------------------------------------------------------------
+// 3) JOURNEY PERFORMANCE
+// ---------------------------------------------------------------------
+On Time Tickets = CALCULATE ( [Total Tickets], Railway[Journey Status] = "On Time" )
+
+Delayed Tickets = CALCULATE ( [Total Tickets], Railway[Journey Status] = "Delayed" )
+
+Cancelled Tickets = CALCULATE ( [Total Tickets], Railway[Journey Status] = "Cancelled" )
+
+Disrupted Tickets =
+CALCULATE ( [Total Tickets], Railway[Journey Status] IN { "Delayed", "Cancelled" } )
+
+On Time % = DIVIDE ( [On Time Tickets], [Total Tickets] )
+
+Delayed % = DIVIDE ( [Delayed Tickets], [Total Tickets] )
+
+Cancelled % = DIVIDE ( [Cancelled Tickets], [Total Tickets] )
+
+Disruption Rate % = DIVIDE ( [Disrupted Tickets], [Total Tickets] )
+
+Avg Delay (min) =
+CALCULATE ( AVERAGE ( Railway[Delay (min)] ), Railway[Journey Status] = "Delayed" )
+
+Delays Over 60 min % =
+DIVIDE (
+    CALCULATE ( [Total Tickets], Railway[Journey Status] = "Delayed", Railway[Delay (min)] > 60 ),
+    [Delayed Tickets]
+)
+
+
+// ---------------------------------------------------------------------
+// 4) REFUNDS & REVENUE AT RISK
+// ---------------------------------------------------------------------
+Refund Requests = SUM ( Railway[Refund Flag] )
+
+Refund Rate % = DIVIDE ( [Refund Requests], [Disrupted Tickets] )
+
+Refunded Value = CALCULATE ( [Total Revenue], Railway[Refund Flag] = 1 )
+
+Refunded Value % = DIVIDE ( [Refunded Value], [Total Revenue] )
+
+Revenue at Risk =
+CALCULATE ( [Total Revenue], Railway[Journey Status] IN { "Delayed", "Cancelled" } )
+
+Revenue at Risk % = DIVIDE ( [Revenue at Risk], [Total Revenue] )
+
+
+// ---------------------------------------------------------------------
+// 5) FORECAST (May 2024)
+// ---------------------------------------------------------------------
+Forecast Rides = SUM ( Forecast[Rides] )
+
+Forecast Revenue = SUM ( Forecast[Revenue] )
+
+Forecast Revenue Low = SUM ( Forecast[Revenue Low] )
+
+Forecast Revenue High = SUM ( Forecast[Revenue High] )
+
+Forecast Rides Low = SUM ( Forecast[Rides Low] )
+
+Forecast Rides High = SUM ( Forecast[Rides High] )
+
+Forecast Standard = SUM ( Forecast[Standard] )
+
+Forecast First Class = SUM ( Forecast[First Class] )
+
+// Actual + forecast on one line chart (x-axis = 'Date'[Date])
+Revenue Actual & Forecast =
+IF ( MAX ( 'Date'[Date] ) <= DATE ( 2024, 4, 30 ), [Total Revenue], [Forecast Revenue] )
+
+Rides Actual & Forecast =
+IF ( MAX ( 'Date'[Date] ) <= DATE ( 2024, 4, 30 ), [Total Tickets], [Forecast Rides] )
+
+// Change vs April actual (for the KPI cards)
+April Revenue =
+CALCULATE ( [Total Revenue], DATESBETWEEN ( 'Date'[Date], DATE ( 2024, 4, 1 ), DATE ( 2024, 4, 30 ) ) )
+
+April Tickets =
+CALCULATE ( [Total Tickets], DATESBETWEEN ( 'Date'[Date], DATE ( 2024, 4, 1 ), DATE ( 2024, 4, 30 ) ) )
+
+Forecast Revenue vs April % =
+DIVIDE ( CALCULATE ( [Forecast Revenue], ALL ( 'Date' ) ) - CALCULATE ( [April Revenue], ALL ( 'Date' ) ),
+         CALCULATE ( [April Revenue], ALL ( 'Date' ) ) )
+
+Forecast Rides vs April % =
+DIVIDE ( CALCULATE ( [Forecast Rides], ALL ( 'Date' ) ) - CALCULATE ( [April Tickets], ALL ( 'Date' ) ),
+         CALCULATE ( [April Tickets], ALL ( 'Date' ) ) )
+
+
+// ---------------------------------------------------------------------
+// 6) FORMATTING
+// ---------------------------------------------------------------------
+// Currency measures (Revenue, Avg Price, Refunded Value, Revenue at Risk, Forecast Revenue*):
+//     Format = Currency, symbol £ English (United Kingdom), 0 decimals (Avg Ticket Price: 2 decimals)
+// All "%" measures: Format = Percentage, 1 decimal
+// Avg Delay (min): Decimal number, 1 decimal
